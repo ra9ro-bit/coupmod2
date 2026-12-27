@@ -16,13 +16,14 @@ public class Village {
     public String dimension = "minecraft:overworld";
     public UUID owner, attacker, ally;
     public boolean raidSpawned;
+    public int garrison;
     public int[] jobs = new int[3];
     public int[] stock = new int[6]; // хлеб, брёвна, камень, уголь, железо, изумруды
     public Set<UUID> defenders = new HashSet<>();
     public Set<UUID> raiders = new HashSet<>();
 
     public int armyCap() {
-        int cap = 4 + level * 4;
+        int cap = 40 + level * 20;
         if (ideology == 3) return cap / 2;
         if (ideology == 4) return cap * 3 / 2;
         if (ideology == 8) return cap * 2;
@@ -41,6 +42,7 @@ public class Village {
         if (attacker != null) t.putUUID("attacker", attacker);
         if (ally != null) t.putUUID("ally", ally);
         t.putBoolean("raidSpawned", raidSpawned);
+        t.putInt("garrison", garrison);
         t.putIntArray("jobs", jobs);
         t.putIntArray("stock", stock);
         t.put("defenders", ids(defenders));
@@ -60,6 +62,7 @@ public class Village {
         if (t.hasUUID("attacker")) v.attacker = t.getUUID("attacker");
         if (t.hasUUID("ally")) v.ally = t.getUUID("ally");
         v.raidSpawned = t.getBoolean("raidSpawned");
+        v.garrison = t.getInt("garrison");
         v.jobs = t.getIntArray("jobs");
         v.stock = t.getIntArray("stock");
         for (Tag x : t.getList("defenders", Tag.TAG_INT_ARRAY)) v.defenders.add(NbtUtils.loadUUID(x));

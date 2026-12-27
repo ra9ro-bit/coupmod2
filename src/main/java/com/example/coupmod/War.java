@@ -80,11 +80,11 @@ public class War {
         {
             java.util.List<Entity> old = new java.util.ArrayList<>();
             for (Entity e : l.getAllEntities())
-                if (e instanceof SoldierEntity s && s.side() == SoldierEntity.MINE && p.getUUID().equals(s.boss))
+                if (e instanceof SoldierEntity s && s.side() == SoldierEntity.MINE && s.village == 0 && p.getUUID().equals(s.boss))
                     old.add(e);
             old.forEach(Entity::discard);
         }
-        for (int i = 0; i < info.army; i++)
+        for (int i = 0; i < Math.min(60, info.army); i++)
             spawn(p.serverLevel(), p.blockPosition(), SoldierEntity.MINE, p.getUUID(), 0, info.gen);
     }
 
@@ -120,6 +120,37 @@ public class War {
     public static void dismissAllies(ServerLevel level, Village v) {
         for (SoldierEntity s : level.getEntitiesOfClass(SoldierEntity.class, new AABB(v.center).inflate(96)))
             if (s.side() == SoldierEntity.ALLY) s.discard();
+    }
+
+    public static int totalArmy(VillageData data, UUID id) {
+        return data.player(id).army + data.owned(id).stream().mapToInt(v -> v.garrison).sum();
+    }
+
+    /** Держит у деревни столько часовых, сколько назначено в гарнизон. */
+    public static void garrison(ServerLevel level, Village v) {
+        java.util.List<SoldierEntity> here = level.getEntitiesOfClass(SoldierEntity.class,
+                new AABB(v.center).inflate(128),
+                s -> s.isAlive() && s.side() == SoldierEntity.MINE && s.village == v.id);
+        int want = Math.min(30, v.garrison);
+        for (int i = here.size(); i < want; i++) {
+            SoldierEntity s = spawn(level, v.center, SoldierEntity.MINE, v.owner, v.id, 0);
+            if (s != null) s.restrictTo(v.center, 32);
+        }
+        for (int i = want; i < here.size(); i++) here.get(i).discard();
+    }
+
+    /** Убирает большой флаг и флагшток. */
+    public static void removeFlag(ServerLevel level, Village v) {
+        for (int x = 0; x < 12; x++)
+            for (int y = 0; y < 8; y++) {
+                BlockPos at = v.flag.offset(x, y, 0);
+                if (level.getBlockState(at).is(net.minecraft.tags.BlockTags.WOOL)) level.removeBlock(at, false);
+            }
+        for (int y = -12; y < 12; y++) {
+            BlockPos at = v.flag.offset(-1, y, 0);
+            if (level.getBlockState(at).is(Blocks.STRIPPED_OAK_LOG)) level.removeBlock(at, false);
+        }
+        v.flag = null;
     }
 
     public static void win(MinecraftServer server, Village v) {
@@ -222,14 +253,23 @@ public class War {
             }
             case "hire" -> {
                 int iron = v.ideology == 4 ? 5 : 8, em = v.ideology == 4 ? 2 : 3;
-                int cap = v.armyCap() * VillageData.get(p.server).owned(p.getUUID()).size();
-                if (info.army >= cap) say(p, "Армия полная.");
-                else if (v.stock[4] < iron || v.stock[5] < em) say(p, "Нужно: железо " + iron + ", изумруды " + em);
-                else if (spawn(p.serverLevel(), p.blockPosition(), SoldierEntity.MINE, p.getUUID(), 0, info.gen) != null) {
+                VillageData data = VillageData.get(p.server);
+                int cap = v.armyCap() * data.owned(p.getUUID()).size();
+                for (int i = 0; i < Math.min(10, arg); i++) {
+                    if (totalArmy(data, p.getUUID()) >= cap) { say(p, "Армия полная."); break; }
+                    if (v.stock[4] < iron || v.stock[5] < em) { say(p, "На каждого нужно: железо " + iron + ", изумруды " + em); break; }
                     v.stock[4] -= iron;
                     v.stock[5] -= em;
                     info.army++;
+                    spawn(p.serverLevel(), p.blockPosition(), SoldierEntity.MINE, p.getUUID(), 0, info.gen);
                 }
+            }
+            case "garrison" -> {
+                int n = arg > 0 ? Math.min(arg, info.army) : -Math.min(-arg, v.garrison);
+                if (n == 0) break;
+                info.army -= n;
+                v.garrison += n;
+                muster(p); // отряд у игрока пересоздаётся без ушедших
             }
             case "buy" -> {
                 if (arg < 0 || arg >= SHOP.length) break;

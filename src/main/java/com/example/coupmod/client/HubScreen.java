@@ -57,6 +57,16 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
     }
 
     @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (tab == 3) {
+            CompoundTag copy = d();
+            minecraft.player.closeContainer();
+            minecraft.setScreen(new MapScreen(copy));
+        }
+    }
+
+    @Override
     protected void init() {
         super.init();
         for (int i = 0; i < TABS.length; i++) {
@@ -84,12 +94,17 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         }
         if (tab == 1) {
             if (own) {
-                act("Нанять", 4, 58, 74, "hire", 0);
+                act("Нанять 1", 4, 56, 74, "hire", 1);
+                act("Нанять 10", 4, 76, 74, "hire", 10);
+                act("+1", 162, 76, 34, "garrison", 1);
+                act("+10", 198, 76, 34, "garrison", 10);
+                act("-1", 234, 76, 34, "garrison", -1);
+                act("-10", 270, 76, 34, "garrison", -10);
                 for (int i = 0; i < GOODS.length; i++)
                     act(GOODS[i], 4 + (i % 3) * 105, 118 + (i / 3) * 20, 102, "buy", i);
             }
-            act("Идти/стоять", 82, 58, 100, "follow", 0);
-            act("Собрать ко мне", 186, 58, 110, "muster", 0);
+            act("Идти/стоять", 82, 56, 100, "follow", 0);
+            act("Собрать ко мне", 186, 56, 110, "muster", 0);
         }
         if (tab == 2) {
             int row = 0;
@@ -136,13 +151,15 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             for (int i = 0; i < 3; i++) text(g, JOBS[i] + ": " + jobs[i], 4, 64 + i * 18);
             text(g, "Налог: " + num(1) + "%", 4, 118);
             for (int i = 0; i < 6; i++) text(g, RES[i] + ": " + stock[i], 140, 64 + i * 18);
+            text(g, "Хлеб: +" + jobs[0] * 6 * num(0) + "/мин, едят " + num(3), 4, 138);
             text(g, "Улучшение: ур. x (20 изумр., 32 брёвна, 32 камня)", 4, 200);
         }
         if (tab == 1) {
-            text(g, "Солдат: " + d().getInt("army") + (own ? " из " + num(5) : "")
+            text(g, "В отряде: " + d().getInt("army") + (own ? ", всего " + d().getInt("total") + " из " + num(5) : "")
                     + (d().getBoolean("follow") ? " (идут за тобой)" : " (стоят)"), 4, 44);
             if (own) {
                 int[] stock = d().getIntArray("stock");
+                text(g, "Гарнизон: " + d().getInt("garrison"), 82, 80);
                 text(g, "Арсенал. На складе: железо " + stock[4] + ", изумруды " + stock[5], 4, 100);
                 text(g, "Цены пишутся в чат, если не хватает", 4, 204);
             }
@@ -159,31 +176,7 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             }
             if (row == 0) text(g, "Нет других деревень. Найди их!", 8, 46);
         }
-        if (tab == 3) map(g);
         if (tab == 4) flag(g);
-    }
-
-    private void map(GuiGraphics g) {
-        int cx = 160, cy = 121, half = 86;
-        double px = minecraft.player.getX(), pz = minecraft.player.getZ(), far = 300;
-        for (int i = 0; i < list().size(); i++) {
-            CompoundTag v = list().getCompound(i);
-            far = Math.max(far, Math.max(Math.abs(v.getInt("x") - px), Math.abs(v.getInt("z") - pz)) + 96);
-        }
-        double scale = half / far;
-        g.fill(cx - half - 40, cy - half, cx + half + 40, cy + half, 0xFF2E3B22);
-        int[] color = {0x999999, 0x33CC33, 0x3388FF, 0xFF3333};
-        for (int i = 0; i < list().size(); i++) {
-            CompoundTag v = list().getCompound(i);
-            int x = cx + (int) ((v.getInt("x") - px) * scale), y = cy + (int) ((v.getInt("z") - pz) * scale);
-            int r = Math.max(4, (int) (96 * scale)), c = color[v.getInt("rel")];
-            g.fill(x - r, y - r, x + r, y + r, 0x66000000 | c);
-            g.fill(x - 2, y - 2, x + 2, y + 2, 0xFF000000 | c);
-            g.drawCenteredString(font, "№" + v.getInt("id"), x, y + 3, 0xFFFFFF);
-        }
-        g.fill(cx - 2, cy - 2, cx + 2, cy + 2, 0xFFFFFF00);
-        text(g, "С", cx - 2, cy - half + 2);
-        text(g, "Жёлтый - ты, зелёный - твои, синий - союз, красный - атака", 4, 214);
     }
 
     private void flag(GuiGraphics g) {

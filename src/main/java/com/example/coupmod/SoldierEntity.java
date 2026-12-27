@@ -76,6 +76,7 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
         goalSelector.addGoal(0, new FloatGoal(this));
         goalSelector.addGoal(2, new RangedAttackGoal(this, 1.0, 20, 18f));
         goalSelector.addGoal(3, new FollowBoss());
+        goalSelector.addGoal(4, new MoveTowardsRestrictionGoal(this, 1.0));
         goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.8));
         goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8f));
         targetSelector.addGoal(1, new HurtByTargetGoal(this));
@@ -99,8 +100,17 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
     public void aiStep() {
         super.aiStep();
         // убираем старые копии после сбора армии
-        if (tickCount % 20 == 0 && side() == MINE && boss != null && level() instanceof ServerLevel l
-                && VillageData.get(l.getServer()).player(boss).gen != gen) discard();
+        if (!(level() instanceof ServerLevel l)) return;
+        setAggressive(getTarget() != null); // поднимает оружие
+        if (tickCount % 20 != 0 || side() != MINE || boss == null) return;
+        VillageData data = VillageData.get(l.getServer());
+        if (village == 0) {
+            if (data.player(boss).gen != gen) discard();
+        } else {
+            Village home = data.byId(village);
+            if (home == null || !boss.equals(home.owner)) discard();
+            else restrictTo(home.center, 32);
+        }
     }
 
     @Override public boolean removeWhenFarAway(double distance) { return false; }
@@ -131,7 +141,7 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
         @Override
         public boolean canUse() {
             Player p = bossPlayer();
-            if (side() != MINE || p == null || !(level() instanceof ServerLevel l)) return false;
+            if (side() != MINE || village != 0 || p == null || !(level() instanceof ServerLevel l)) return false;
             return VillageData.get(l.getServer()).player(boss).follow && distanceToSqr(p) > 36;
         }
 

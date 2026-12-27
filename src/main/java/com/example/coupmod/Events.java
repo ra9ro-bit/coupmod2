@@ -21,6 +21,16 @@ public class Events {
 
     @SubscribeEvent
     public static void commands(RegisterCommandsEvent e) {
+        e.getDispatcher().register(Commands.literal("coupname")
+                .then(Commands.argument("name", StringArgumentType.greedyString()).executes(c -> {
+                    ServerPlayer p = c.getSource().getPlayerOrException();
+                    VillageData data = VillageData.get(p.server);
+                    String name = StringArgumentType.getString(c, "name");
+                    data.player(p.getUUID()).name = name.substring(0, Math.min(24, name.length()));
+                    data.setDirty();
+                    HubMenu.open(p, 3, 0);
+                    return 1;
+                })));
         e.getDispatcher().register(Commands.literal("coup")
                 .then(Commands.argument("tab", IntegerArgumentType.integer(0, 4))
                 .then(Commands.argument("id", IntegerArgumentType.integer(0))
@@ -51,6 +61,14 @@ public class Events {
             ServerLevel level = War.levelOf(server, v);
             if (level == null) continue;
             if (v.attacker != null) coup(server, level, v);
+            if (v.owner == null) {
+                v.garrison = 0;
+                if (v.flag != null && level.hasChunkAt(v.center)) War.removeFlag(level, v);
+            } else if (ticks % 100 == 0) {
+                ServerPlayer p = server.getPlayerList().getPlayer(v.owner);
+                if (p != null && p.serverLevel() == level && v.center.distSqr(p.blockPosition()) < 64 * 64)
+                    War.garrison(level, v);
+            }
             if (v.raidTime > 0) raid(server, level, v);
             if (ticks % 1200 == 0 && v.owner != null) produce(server, level, v);
             if (ticks % 6000 == 0) {
@@ -113,6 +131,14 @@ public class Events {
             v.raidSpawned = !v.raiders.isEmpty();
         }
         if (--v.raidTime <= 0) {
+            if (v.garrison >= 8) {
+                v.garrison -= 3;
+                War.say(p, "Гарнизон деревни №" + v.id + " отбил нападение. Погибло 3 бойца.");
+                War.remove(level, v.raiders);
+                War.dismissAllies(level, v);
+                v.raidTime = 0;
+                return;
+            }
             War.say(p, "Деревня №" + v.id + " потеряна!");
             War.remove(level, v.raiders);
             War.dismissAllies(level, v);
@@ -143,7 +169,7 @@ public class Events {
         }
         int ideo = v.ideology;
         int mine = v.jobs[2] * v.level * (ideo == 7 ? 2 : 1);
-        int[] made = {v.jobs[0] * 2 * v.level, v.jobs[1] * 2 * v.level, mine * 3, mine, mine, 0};
+        int[] made = {v.jobs[0] * 6 * v.level, v.jobs[1] * 2 * v.level, mine * 3, mine, mine, 0};
         if (ideo == 2) for (int i = 0; i < 5; i++) made[i] = made[i] * 3 / 2;
         int money = v.population * v.tax * v.level / 100;
         if (ideo == 2) money /= 4;
@@ -173,7 +199,9 @@ public class Events {
         VillageData data = VillageData.get(server);
         if (e.getEntity() instanceof SoldierEntity s && s.side() == SoldierEntity.MINE && s.boss != null) {
             PlayerInfo info = data.player(s.boss);
-            if (s.gen == info.gen && info.army > 0) info.army--;
+            Village home = data.byId(s.village);
+            if (s.village == 0 && s.gen == info.gen && info.army > 0) info.army--;
+            if (home != null && home.garrison > 0) home.garrison--;
         }
         UUID id = e.getEntity().getUUID();
         for (Village v : data.villages) {

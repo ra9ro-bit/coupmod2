@@ -37,6 +37,7 @@ public class HubMenu extends AbstractContainerMenu {
         t.putInt("tab", tab);
         t.putInt("army", info.army);
         t.putBoolean("follow", info.follow);
+        t.putString("name", info.name);
         t.putInt("pattern", info.pattern);
         t.putIntArray("colors", info.colors);
         ListTag list = new ListTag();
@@ -57,6 +58,8 @@ public class HubMenu extends AbstractContainerMenu {
             t.putBoolean("ally", p.getUUID().equals(sel.ally));
             t.putIntArray("num", new int[]{sel.level, sel.tax, sel.loyalty, sel.population, sel.ideology,
                     sel.armyCap() * Math.max(1, mine.size())});
+            t.putInt("garrison", sel.garrison);
+            t.putInt("total", War.totalArmy(data, p.getUUID()));
             t.putIntArray("jobs", sel.jobs);
             t.putIntArray("stock", sel.stock);
         }

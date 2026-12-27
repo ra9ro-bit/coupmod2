@@ -10,7 +10,13 @@ import net.minecraft.resources.ResourceLocation;
 
 public class SoldierRenderer extends HumanoidMobRenderer<SoldierEntity, HumanoidModel<SoldierEntity>> {
     public SoldierRenderer(EntityRendererProvider.Context ctx) {
-        super(ctx, new HumanoidModel<>(ctx.bakeLayer(ModelLayers.PLAYER)), 0.5f);
+        super(ctx, new HumanoidModel<SoldierEntity>(ctx.bakeLayer(ModelLayers.PLAYER)) {
+            @Override
+            public void prepareMobModel(SoldierEntity e, float swing, float amount, float partial) {
+                rightArmPose = e.isAggressive() ? HumanoidModel.ArmPose.BOW_AND_ARROW : HumanoidModel.ArmPose.ITEM;
+                super.prepareMobModel(e, swing, amount, partial);
+            }
+        }, 0.5f);
     }
 
     @Override

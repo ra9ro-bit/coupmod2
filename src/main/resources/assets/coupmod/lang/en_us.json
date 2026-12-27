@@ -1,0 +1,18 @@
+{
+ "itemGroup.coupmod": "Военный переворот",
+ "entity.coupmod.soldier": "Солдат",
+ "item.coupmod.coup_banner": "Знамя переворота",
+ "item.coupmod.ruler_book": "Книга правителя",
+ "item.coupmod.pistol": "Пистолет",
+ "item.coupmod.rifle": "Винтовка",
+ "item.coupmod.machine_gun": "Пулемёт",
+ "item.coupmod.shotgun": "Дробовик",
+ "item.coupmod.sniper": "Снайперская винтовка",
+ "item.coupmod.rocket_launcher": "Ракетница",
+ "item.coupmod.knife": "Боевой нож",
+ "item.coupmod.medkit": "Аптечка",
+ "item.coupmod.military_helmet": "Военная каска",
+ "item.coupmod.military_vest": "Бронежилет",
+ "item.coupmod.military_pants": "Военные штаны",
+ "item.coupmod.military_boots": "Берцы"
+}

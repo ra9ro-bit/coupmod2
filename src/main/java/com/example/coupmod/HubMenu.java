@@ -35,7 +35,7 @@ public class HubMenu extends AbstractContainerMenu {
 
         CompoundTag t = new CompoundTag();
         t.putInt("tab", tab);
-        t.putInt("army", info.army);
+        t.putIntArray("squad", info.squad);
         t.putBoolean("follow", info.follow);
         t.putString("name", info.name);
         t.putInt("pattern", info.pattern);
@@ -48,7 +48,8 @@ public class HubMenu extends AbstractContainerMenu {
             x.putInt("x", v.center.getX());
             x.putInt("z", v.center.getZ());
             x.putInt("rel", p.getUUID().equals(v.owner) ? (v.raidTime > 0 ? 3 : 1)
-                    : p.getUUID().equals(v.ally) ? 2 : 0);
+                    : p.getUUID().equals(v.ally) ? 2 : v.nation >= 0 ? 4 : 0);
+            x.putInt("nation", v.nation);
             list.add(x);
         }
         t.put("list", list);
@@ -58,7 +59,8 @@ public class HubMenu extends AbstractContainerMenu {
             t.putBoolean("ally", p.getUUID().equals(sel.ally));
             t.putIntArray("num", new int[]{sel.level, sel.tax, sel.loyalty, sel.population, sel.ideology,
                     sel.armyCap() * Math.max(1, mine.size())});
-            t.putInt("garrison", sel.garrison);
+            t.putIntArray("guard", sel.guard);
+            t.putInt("buildings", sel.buildings);
             t.putInt("total", War.totalArmy(data, p.getUUID()));
             t.putIntArray("jobs", sel.jobs);
             t.putIntArray("stock", sel.stock);

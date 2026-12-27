@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
 public class HubScreen extends AbstractContainerScreen<HubMenu> {
-    private static final String[] TABS = {"Деревня", "Войска", "Союзы", "Карта", "Флаг"};
+    private static final String[] TABS = {"Деревня", "Войска", "Союзы", "Карта", "Флаг", "Арсенал", "Стройка"};
     private static final String[] RES = {"Хлеб", "Брёвна", "Камень", "Уголь", "Железо", "Изумруды"};
     private static final String[] JOBS = {"Фермеры", "Лесорубы", "Шахтёры"};
     private static final String[] IDEO = {"нет", "Монархия", "Коммунизм", "Демократия", "Диктатура",
@@ -21,11 +21,16 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
     private static final int[] COLORS = {0xF9FFFE, 0xF9801D, 0xC74EBD, 0x3AB3DA, 0xFED83D, 0x80C71F, 0xF38BAA,
             0x474F52, 0x9D9D97, 0x169C9C, 0x8932B8, 0x3C44AA, 0x835432, 0x5E7C16, 0xB02E26, 0x1D1D21};
 
+    private static final String[] KINDS = {"Стрелки", "Снайперы", "Пулемётчики", "Медики", "Гранатомёты"};
+    private static final String[] BUILD = {"Казарма", "Сторожевая вышка", "Стены"};
+    private static final String[] BUILD_INFO = {"+30 к лимиту, боец каждые 5 мин. 96 брёвен, 64 камня, 16 железа",
+            "2 бесплатных снайпера. 48 брёвен, 96 камня, 16 железа",
+            "сильная оборона. 64 брёвна, 384 камня, 16 железа"};
     private int tab;
 
     public HubScreen(HubMenu menu, Inventory inv, Component title) {
         super(menu, inv, title);
-        imageWidth = 320;
+        imageWidth = 350;
         imageHeight = 230;
         tab = menu.data.getInt("tab");
     }
@@ -71,11 +76,11 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         super.init();
         for (int i = 0; i < TABS.length; i++) {
             int t = i;
-            button(TABS[i], 4 + i * 63, 4, 61, () -> { tab = t; rebuildWidgets(); });
+            button(TABS[i], 3 + i * 49, 4, 48, () -> { tab = t; rebuildWidgets(); });
         }
-        if (tab <= 1) {
+        if (tab <= 1 || tab >= 5) {
             button("<", 4, 24, 18, () -> cycle(-1));
-            button(">", 298, 24, 18, () -> cycle(1));
+            button(">", 328, 24, 18, () -> cycle(1));
         }
         boolean own = d().getBoolean("own");
         if (tab == 0 && own) {
@@ -93,25 +98,29 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             act("Сменить идеологию", 128, 176, 120, "ideology", 0);
         }
         if (tab == 1) {
-            if (own) {
-                act("Нанять 1", 4, 56, 74, "hire", 1);
-                act("Нанять 10", 4, 76, 74, "hire", 10);
-                act("+1", 162, 76, 34, "garrison", 1);
-                act("+10", 198, 76, 34, "garrison", 10);
-                act("-1", 234, 76, 34, "garrison", -1);
-                act("-10", 270, 76, 34, "garrison", -10);
-                for (int i = 0; i < GOODS.length; i++)
-                    act(GOODS[i], 4 + (i % 3) * 105, 118 + (i / 3) * 20, 102, "buy", i);
-            }
-            act("Идти/стоять", 82, 56, 100, "follow", 0);
-            act("Собрать ко мне", 186, 56, 110, "muster", 0);
+            if (own)
+                for (int k = 0; k < 5; k++) {
+                    int y = 60 + k * 24;
+                    act("+1", 150, y, 26, "hire", k * 100 + 1);
+                    act("+10", 178, y, 30, "hire", k * 100 + 10);
+                    act("В гарн.1", 216, y, 52, "gin", k * 100 + 1);
+                    act("10", 270, y, 24, "gin", k * 100 + 10);
+                    act("Назад", 300, y, 44, "gout", k * 100 + 10);
+                }
+            act("Идти/стоять", 4, 188, 100, "follow", 0);
+            act("Собрать ко мне", 108, 188, 110, "muster", 0);
         }
+        if (tab == 5 && own)
+            for (int i = 0; i < GOODS.length; i++)
+                act(GOODS[i], 16 + (i % 3) * 108, 66 + (i / 3) * 22, 102, "buy", i);
+        if (tab == 6 && own)
+            for (int i = 0; i < 3; i++) act(BUILD[i], 4, 50 + i * 40, 130, "build", i);
         if (tab == 2) {
             int row = 0;
             for (int i = 0; i < list().size() && row < 9; i++) {
                 CompoundTag v = list().getCompound(i);
                 int rel = v.getInt("rel");
-                if (rel == 1 || rel == 3) continue;
+                if (rel == 1 || rel == 3 || rel == 4) continue;
                 button(rel == 2 ? "Разорвать" : "Союз (20 изумр.)", 200, 42 + row * 19, 100,
                         () -> send("ally", 0, v.getInt("id")));
                 row++;
@@ -140,7 +149,7 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
     @Override
     protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
         boolean own = d().getBoolean("own");
-        if (tab <= 1) {
+        if (tab <= 1 || tab >= 5) {
             String head = !d().contains("id") ? "Деревни ещё не найдены"
                     : "Деревня №" + d().getInt("id") + (own ? "  ур. " + num(0) : "  (не твоя)");
             g.drawCenteredString(font, head, imageWidth / 2, 28, 0xFFD700);
@@ -155,21 +164,31 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
             text(g, "Улучшение: ур. x (20 изумр., 32 брёвна, 32 камня)", 4, 200);
         }
         if (tab == 1) {
-            text(g, "В отряде: " + d().getInt("army") + (own ? ", всего " + d().getInt("total") + " из " + num(5) : "")
-                    + (d().getBoolean("follow") ? " (идут за тобой)" : " (стоят)"), 4, 44);
-            if (own) {
-                int[] stock = d().getIntArray("stock");
-                text(g, "Гарнизон: " + d().getInt("garrison"), 82, 80);
-                text(g, "Арсенал. На складе: железо " + stock[4] + ", изумруды " + stock[5], 4, 100);
-                text(g, "Цены пишутся в чат, если не хватает", 4, 204);
-            }
+            int[] squad = d().getIntArray("squad"), guard = d().getIntArray("guard");
+            int all = 0;
+            for (int n : squad) all += n;
+            text(g, "Всего в армии: " + (own ? d().getInt("total") + " из " + num(5) : "" + all)
+                    + (d().getBoolean("follow") ? "  (отряд идёт за тобой)" : "  (отряд стоит)"), 4, 44);
+            for (int k = 0; k < 5 && k < squad.length; k++)
+                text(g, KINDS[k] + ": " + squad[k] + (own && k < guard.length ? " | " + guard[k] : ""), 4, 64 + k * 24);
+            if (own) text(g, "Числа: отряд | гарнизон", 4, 214);
         }
+        if (tab == 5 && own) {
+            int[] stock = d().getIntArray("stock");
+            text(g, "На складе: железо " + stock[4] + ", изумруды " + stock[5], 16, 48);
+        }
+        if (tab == 6 && own)
+            for (int i = 0; i < 3; i++) {
+                boolean done = (d().getInt("buildings") & 1 << i) != 0;
+                if (done) text(g, "построено", 142, 54 + i * 40);
+                text(g, BUILD_INFO[i], 4, 70 + i * 40);
+            }
         if (tab == 2) {
             int row = 0;
             for (int i = 0; i < list().size() && row < 9; i++) {
                 CompoundTag v = list().getCompound(i);
                 int rel = v.getInt("rel");
-                if (rel == 1 || rel == 3) continue;
+                if (rel == 1 || rel == 3 || rel == 4) continue;
                 text(g, "№" + v.getInt("id") + " " + (rel == 2 ? "союзник" : "нейтральная")
                         + "  X " + v.getInt("x") + " Z " + v.getInt("z"), 8, 46 + row * 19);
                 row++;

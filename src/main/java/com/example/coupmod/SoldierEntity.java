@@ -29,7 +29,10 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
             SynchedEntityData.defineId(SoldierEntity.class, EntityDataSerializers.INT);
 
     public UUID boss; // игрок, за которого или против которого воюет
-    public int village, gen;
+    public int village, gen, kind;
+    public static final String[] KINDS = {"Стрелок", "Снайпер", "Пулемётчик", "Медик", "Гранатомётчик"};
+    private Goal attackGoal;
+    private int reload;
 
     public SoldierEntity(EntityType<? extends SoldierEntity> type, Level level) { super(type, level); }
 
@@ -49,14 +52,31 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
     private boolean friendly() { return side() == MINE || side() == ALLY; }
     private boolean hostile() { return side() == GUARD || side() == RAIDER; }
 
-    public void setup(int side, UUID boss, int village, int gen) {
+    public void setup(int side, UUID boss, int village, int gen, int kind) {
+        this.kind = kind;
         entityData.set(SIDE, side);
         this.boss = boss;
         this.village = village;
         this.gen = gen;
-        setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(CoupMod.RIFLE.get()));
+        arm();
+        setCustomName(net.minecraft.network.chat.Component.literal(KINDS[kind]));
         setDropChance(EquipmentSlot.MAINHAND, 0f);
         setPersistenceRequired();
+    }
+
+    private void arm() {
+        var weapon = switch (kind) {
+            case 1 -> CoupMod.SNIPER;
+            case 2 -> CoupMod.MACHINE_GUN;
+            case 3 -> CoupMod.MEDKIT;
+            case 4 -> CoupMod.ROCKET;
+            default -> CoupMod.RIFLE;
+        };
+        setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(weapon.get()));
+        if (attackGoal != null) goalSelector.removeGoal(attackGoal);
+        attackGoal = new RangedAttackGoal(this, 1.0, kind == 1 ? 50 : kind == 2 ? 6 : kind == 4 ? 70 : 20,
+                kind == 1 ? 32f : 18f);
+        goalSelector.addGoal(2, attackGoal);
     }
 
     public boolean isFriendOf(Player p) { return friendly() && p.getUUID().equals(boss); }
@@ -74,7 +94,6 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
     @Override
     protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
-        goalSelector.addGoal(2, new RangedAttackGoal(this, 1.0, 20, 18f));
         goalSelector.addGoal(3, new FollowBoss());
         goalSelector.addGoal(4, new MoveTowardsRestrictionGoal(this, 1.0));
         goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.8));
@@ -92,8 +111,27 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
             Vec3 at = from.add(step.scale(i / 20.0));
             level.sendParticles(ParticleTypes.CRIT, at.x, at.y, at.z, 1, 0, 0, 0, 0);
         }
-        playSound(SoundEvents.FIREWORK_ROCKET_BLAST, 1f, 0.7f);
-        if (random.nextFloat() < 0.75f) target.hurt(level.damageSources().mobAttack(this), 4f);
+        playSound(SoundEvents.FIREWORK_ROCKET_BLAST, 1f, kind == 1 ? 0.5f : 0.7f);
+        if (kind == 4) {
+            level.sendParticles(ParticleTypes.EXPLOSION, target.getX(), target.getY() + 1, target.getZ(), 3, 1, 0.5, 1, 0);
+            target.playSound(SoundEvents.GENERIC_EXPLODE, 1f, 1f);
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, target.getBoundingBox().inflate(3), this::isEnemy))
+                e.hurt(level.damageSources().mobAttack(this), 8f);
+            return;
+        }
+        float damage = kind == 1 ? 10f : kind == 2 ? 2.5f : kind == 3 ? 2f : 4f;
+        if (random.nextFloat() < (kind == 1 ? 0.9f : 0.75f)) {
+            target.invulnerableTime = 0;
+            target.hurt(level.damageSources().mobAttack(this), damage);
+        }
+    }
+
+    /** Медик лечит своих рядом. */
+    private void heal(ServerLevel level) {
+        for (SoldierEntity s : level.getEntitiesOfClass(SoldierEntity.class, getBoundingBox().inflate(10)))
+            if (s.side() == side() && java.util.Objects.equals(s.boss, boss)) s.heal(4);
+        Player p = boss == null || !friendly() ? null : level.getPlayerByUUID(boss);
+        if (p != null && p.distanceToSqr(this) < 100) p.heal(2);
     }
 
     @Override
@@ -102,6 +140,7 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
         // убираем старые копии после сбора армии
         if (!(level() instanceof ServerLevel l)) return;
         setAggressive(getTarget() != null); // поднимает оружие
+        if (kind == 3 && tickCount % 60 == 0) heal(l);
         if (tickCount % 20 != 0 || side() != MINE || boss == null) return;
         VillageData data = VillageData.get(l.getServer());
         if (village == 0) {
@@ -121,6 +160,7 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
         t.putInt("Side", side());
         t.putInt("Village", village);
         t.putInt("Gen", gen);
+        t.putInt("Kind", kind);
         if (boss != null) t.putUUID("Boss", boss);
     }
 
@@ -130,6 +170,8 @@ public class SoldierEntity extends PathfinderMob implements RangedAttackMob {
         entityData.set(SIDE, t.getInt("Side"));
         village = t.getInt("Village");
         gen = t.getInt("Gen");
+        kind = t.getInt("Kind");
+        arm();
         if (t.hasUUID("Boss")) boss = t.getUUID("Boss");
     }
 

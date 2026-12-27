@@ -35,6 +35,11 @@ public class War {
         if (p != null) p.sendSystemMessage(Component.literal(text));
     }
 
+    public static double flat(BlockPos a, BlockPos b) {
+        double x = a.getX() - b.getX(), z = a.getZ() - b.getZ();
+        return x * x + z * z;
+    }
+
     public static ServerLevel levelOf(MinecraftServer s, Village v) {
         return s.getLevel(ResourceKey.create(Registries.DIMENSION, new ResourceLocation(v.dimension)));
     }
@@ -63,12 +68,12 @@ public class War {
         return v;
     }
 
-    public static SoldierEntity spawn(ServerLevel level, BlockPos near, int side, UUID boss, int village, int gen) {
+    public static SoldierEntity spawn(ServerLevel level, BlockPos near, int side, UUID boss, int village, int gen, int kind) {
         int x = near.getX() + level.random.nextInt(11) - 5;
         int z = near.getZ() + level.random.nextInt(11) - 5;
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
         SoldierEntity s = CoupMod.SOLDIER.get().spawn(level, new BlockPos(x, y, z), MobSpawnType.EVENT);
-        if (s != null) s.setup(side, boss, village, gen);
+        if (s != null) s.setup(side, boss, village, gen, kind);
         return s;
     }
 
@@ -84,8 +89,10 @@ public class War {
                     old.add(e);
             old.forEach(Entity::discard);
         }
-        for (int i = 0; i < Math.min(60, info.army); i++)
-            spawn(p.serverLevel(), p.blockPosition(), SoldierEntity.MINE, p.getUUID(), 0, info.gen);
+        int left = 60;
+        for (int k = 4; k >= 0; k--)
+            for (int i = 0; i < info.squad[k] && left > 0; i++, left--)
+                spawn(p.serverLevel(), p.blockPosition(), SoldierEntity.MINE, p.getUUID(), 0, info.gen, k);
     }
 
     public static void banner(ServerPlayer p) {
@@ -98,8 +105,9 @@ public class War {
         ServerLevel level = p.serverLevel();
         for (SoldierEntity s : level.getEntitiesOfClass(SoldierEntity.class, new AABB(v.center).inflate(96)))
             if (s.side() == SoldierEntity.NEUTRAL) s.discard();
-        for (int i = 0; i < 3 + v.level * 2; i++) {
-            SoldierEntity s = spawn(level, v.center, SoldierEntity.GUARD, p.getUUID(), v.id, 0);
+        for (int i = 0; i < 3 + v.level * 2 + (v.nation >= 0 ? 5 : 0); i++) {
+            SoldierEntity s = spawn(level, v.center, SoldierEntity.GUARD, p.getUUID(), v.id, 0,
+                    v.nation >= 0 && i < 4 ? i + 1 : 0);
             if (s != null) v.defenders.add(s.getUUID());
         }
         if (v.defenders.isEmpty()) return;
@@ -123,20 +131,49 @@ public class War {
     }
 
     public static int totalArmy(VillageData data, UUID id) {
-        return data.player(id).army + data.owned(id).stream().mapToInt(v -> v.garrison).sum();
+        return data.player(id).army() + data.owned(id).stream().mapToInt(Village::garrison).sum();
     }
 
-    /** Держит у деревни столько часовых, сколько назначено в гарнизон. */
+    /** Флаг над деревней всегда соответствует хозяину. */
+    public static void updateFlag(MinecraftServer server, ServerLevel level, Village v) {
+        int want = v.owner != null ? -1 : v.nation >= 0 ? v.nation : -2;
+        if (want == v.flagFor || level == null || !level.hasChunkAt(v.center)) return;
+        if (v.flag != null) removeFlag(level, v);
+        if (want == -1) buildFlag(level, v, VillageData.get(server).player(v.owner));
+        else if (want >= 0) buildFlag(level, v, Nations.flag(want));
+        v.flagFor = want;
+    }
+
+    public static BlockPos towerTop(ServerLevel level, Village v) {
+        BlockPos at = v.center.offset(16, 0, -16);
+        return new BlockPos(at.getX(), level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at.getX(), at.getZ()), at.getZ());
+    }
+
+    /** Держит у деревни часовых по классам и двух снайперов на вышке. */
     public static void garrison(ServerLevel level, Village v) {
         java.util.List<SoldierEntity> here = level.getEntitiesOfClass(SoldierEntity.class,
                 new AABB(v.center).inflate(128),
                 s -> s.isAlive() && s.side() == SoldierEntity.MINE && s.village == v.id);
-        int want = Math.min(30, v.garrison);
-        for (int i = here.size(); i < want; i++) {
-            SoldierEntity s = spawn(level, v.center, SoldierEntity.MINE, v.owner, v.id, 0);
-            if (s != null) s.restrictTo(v.center, 32);
+        int left = 30;
+        for (int k = 4; k >= 0; k--) {
+            int kind = k;
+            var have = here.stream().filter(s -> s.gen != -1 && s.kind == kind).toList();
+            int want = Math.min(left, v.guard[k]);
+            left -= want;
+            for (int i = have.size(); i < want; i++) {
+                SoldierEntity s = spawn(level, v.center, SoldierEntity.MINE, v.owner, v.id, 0, k);
+                if (s != null) s.restrictTo(v.center, 32);
+            }
+            for (int i = want; i < have.size(); i++) have.get(i).discard();
         }
-        for (int i = want; i < here.size(); i++) here.get(i).discard();
+        if ((v.buildings & 2) != 0)
+            for (long i = here.stream().filter(s -> s.gen == -1).count(); i < 2; i++) {
+                SoldierEntity s = spawn(level, v.center.offset(16, 0, -16), SoldierEntity.MINE, v.owner, v.id, -1, 1);
+                if (s != null) {
+                    BlockPos top = towerTop(level, v);
+                    s.teleportTo(top.getX() + 0.5, top.getY(), top.getZ() + 0.5);
+                }
+            }
     }
 
     /** Убирает большой флаг и флагшток. */
@@ -157,9 +194,10 @@ public class War {
         v.owner = v.attacker;
         v.attacker = null;
         v.ally = null;
+        v.nation = -1;
         v.loyalty = 50;
         ServerLevel level = levelOf(server, v);
-        buildFlag(level, v, VillageData.get(server).player(v.owner));
+        updateFlag(server, level, v);
         say(server.getPlayerList().getPlayer(v.owner), "Победа! Деревня №" + v.id + " твоя, над ней поднят твой флаг.");
     }
 
@@ -207,7 +245,7 @@ public class War {
             case "follow" -> info.follow = !info.follow;
             case "muster" -> muster(p);
             case "ally" -> {
-                if (v == null || v.owner != null || v.attacker != null) break;
+                if (v == null || v.owner != null || v.attacker != null || v.nation >= 0) break;
                 if (p.getUUID().equals(v.ally)) { v.ally = null; say(p, "Союз разорван."); }
                 else if (v.ally == null && p.getInventory().countItem(Items.EMERALD) >= 20) {
                     p.getInventory().clearOrCountMatchingItems(s -> s.is(Items.EMERALD), 20, p.inventoryMenu.getCraftSlots());
@@ -251,26 +289,33 @@ public class War {
                     say(p, "Нужно: изумруды " + em + ", брёвна " + mat + ", камень " + mat);
                 else { v.stock[5] -= em; v.stock[1] -= mat; v.stock[2] -= mat; v.level++; }
             }
-            case "hire" -> {
-                int iron = v.ideology == 4 ? 5 : 8, em = v.ideology == 4 ? 2 : 3;
+            case "hire" -> { // arg = класс * 100 + число
+                int k = arg / 100, count = Math.min(10, arg % 100);
+                if (k < 0 || k > 4) break;
+                int[] cost = {8, 3, 12, 6, 16, 5, 6, 6, 20, 8};
+                int iron = cost[k * 2], em = cost[k * 2 + 1];
+                if (v.ideology == 4) { iron = iron * 2 / 3; em = em * 2 / 3; }
                 VillageData data = VillageData.get(p.server);
                 int cap = v.armyCap() * data.owned(p.getUUID()).size();
-                for (int i = 0; i < Math.min(10, arg); i++) {
+                for (int i = 0; i < count; i++) {
                     if (totalArmy(data, p.getUUID()) >= cap) { say(p, "Армия полная."); break; }
                     if (v.stock[4] < iron || v.stock[5] < em) { say(p, "На каждого нужно: железо " + iron + ", изумруды " + em); break; }
                     v.stock[4] -= iron;
                     v.stock[5] -= em;
-                    info.army++;
-                    spawn(p.serverLevel(), p.blockPosition(), SoldierEntity.MINE, p.getUUID(), 0, info.gen);
+                    info.squad[k]++;
+                    spawn(p.serverLevel(), p.blockPosition(), SoldierEntity.MINE, p.getUUID(), 0, info.gen, k);
                 }
             }
-            case "garrison" -> {
-                int n = arg > 0 ? Math.min(arg, info.army) : -Math.min(-arg, v.garrison);
+            case "gin", "gout" -> {
+                int k = arg / 100, count = arg % 100;
+                if (k < 0 || k > 4) break;
+                int n = act.equals("gin") ? Math.min(count, info.squad[k]) : -Math.min(count, v.guard[k]);
                 if (n == 0) break;
-                info.army -= n;
-                v.garrison += n;
-                muster(p); // отряд у игрока пересоздаётся без ушедших
+                info.squad[k] -= n;
+                v.guard[k] += n;
+                muster(p);
             }
+            case "build" -> Builder.build(p, v, arg);
             case "buy" -> {
                 if (arg < 0 || arg >= SHOP.length) break;
                 Item[] goods = {CoupMod.PISTOL.get(), CoupMod.RIFLE.get(), CoupMod.MACHINE_GUN.get(),

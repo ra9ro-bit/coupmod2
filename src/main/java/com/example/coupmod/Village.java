@@ -16,14 +16,18 @@ public class Village {
     public String dimension = "minecraft:overworld";
     public UUID owner, attacker, ally;
     public boolean raidSpawned;
-    public int garrison;
+    public int[] guard = new int[5];
+    public int buildings, nation = -1, flagFor = -2; // buildings: 1 казарма, 2 вышка, 4 стены
+    public boolean settled = true;
+
+    public int garrison() { return java.util.Arrays.stream(guard).sum(); }
     public int[] jobs = new int[3];
     public int[] stock = new int[6]; // хлеб, брёвна, камень, уголь, железо, изумруды
     public Set<UUID> defenders = new HashSet<>();
     public Set<UUID> raiders = new HashSet<>();
 
     public int armyCap() {
-        int cap = 40 + level * 20;
+        int cap = 40 + level * 20 + ((buildings & 1) != 0 ? 30 : 0);
         if (ideology == 3) return cap / 2;
         if (ideology == 4) return cap * 3 / 2;
         if (ideology == 8) return cap * 2;
@@ -42,7 +46,8 @@ public class Village {
         if (attacker != null) t.putUUID("attacker", attacker);
         if (ally != null) t.putUUID("ally", ally);
         t.putBoolean("raidSpawned", raidSpawned);
-        t.putInt("garrison", garrison);
+        t.putIntArray("guard", guard);
+        t.putIntArray("more", new int[]{buildings, nation, flagFor, settled ? 1 : 0});
         t.putIntArray("jobs", jobs);
         t.putIntArray("stock", stock);
         t.put("defenders", ids(defenders));
@@ -62,7 +67,12 @@ public class Village {
         if (t.hasUUID("attacker")) v.attacker = t.getUUID("attacker");
         if (t.hasUUID("ally")) v.ally = t.getUUID("ally");
         v.raidSpawned = t.getBoolean("raidSpawned");
-        v.garrison = t.getInt("garrison");
+        if (t.contains("guard")) v.guard = t.getIntArray("guard");
+        else v.guard[0] = t.getInt("garrison");
+        if (t.contains("more")) {
+            int[] m = t.getIntArray("more");
+            v.buildings = m[0]; v.nation = m[1]; v.flagFor = m[2]; v.settled = m[3] == 1;
+        } else v.flagFor = v.flag != null ? -1 : -2;
         v.jobs = t.getIntArray("jobs");
         v.stock = t.getIntArray("stock");
         for (Tag x : t.getList("defenders", Tag.TAG_INT_ARRAY)) v.defenders.add(NbtUtils.loadUUID(x));

@@ -32,7 +32,7 @@ public class Events {
                     return 1;
                 })));
         e.getDispatcher().register(Commands.literal("coup")
-                .then(Commands.argument("tab", IntegerArgumentType.integer(0, 4))
+                .then(Commands.argument("tab", IntegerArgumentType.integer(0, 6))
                 .then(Commands.argument("id", IntegerArgumentType.integer(0))
                 .then(Commands.argument("act", StringArgumentType.word())
                 .then(Commands.argument("arg", IntegerArgumentType.integer())
@@ -51,6 +51,9 @@ public class Events {
         MinecraftServer server = e.getServer();
         VillageData data = VillageData.get(server);
 
+        if (ticks % 200 == 0 && !data.nationsDone) Nations.start(server, data);
+        if (ticks % 6000 == 0) Nations.grow(server, data);
+
         if (ticks % 100 == 0)
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 Village v = War.discover(p);
@@ -61,12 +64,17 @@ public class Events {
             ServerLevel level = War.levelOf(server, v);
             if (level == null) continue;
             if (v.attacker != null) coup(server, level, v);
-            if (v.owner == null) {
-                v.garrison = 0;
-                if (v.flag != null && level.hasChunkAt(v.center)) War.removeFlag(level, v);
-            } else if (ticks % 100 == 0) {
-                ServerPlayer p = server.getPlayerList().getPlayer(v.owner);
-                if (p != null && p.serverLevel() == level && v.center.distSqr(p.blockPosition()) < 64 * 64)
+            if (!v.settled && level.hasChunkAt(v.center)) {
+                v.center = new net.minecraft.core.BlockPos(v.center.getX(), level.getHeight(
+                        net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                        v.center.getX(), v.center.getZ()), v.center.getZ());
+                v.settled = true;
+            }
+            if (v.owner == null) java.util.Arrays.fill(v.guard, 0);
+            if (ticks % 100 == 0) {
+                if (v.settled) War.updateFlag(server, level, v);
+                ServerPlayer p = v.owner == null ? null : server.getPlayerList().getPlayer(v.owner);
+                if (p != null && p.serverLevel() == level && War.flat(v.center, p.blockPosition()) < 64 * 64)
                     War.garrison(level, v);
             }
             if (v.raidTime > 0) raid(server, level, v);
@@ -74,6 +82,9 @@ public class Events {
             if (ticks % 6000 == 0) {
                 if (v.owner != null && v.raidTime == 0 && level.random.nextInt(3) == 0) startRaid(server, data, v);
                 if (v.ally != null) gift(server, v);
+                if (v.owner != null && (v.buildings & 1) != 0
+                        && War.totalArmy(data, v.owner) < v.armyCap() * data.owned(v.owner).size())
+                    v.guard[0]++; // казарма обучает бойца
             }
         }
         data.setDirty();
@@ -85,14 +96,14 @@ public class Events {
             if (g.isPlayerCreated()) continue;
             long guards = level.getEntitiesOfClass(SoldierEntity.class, box).stream()
                     .filter(s -> s.side() == SoldierEntity.NEUTRAL).count();
-            if (guards < 4) War.spawn(level, g.blockPosition(), SoldierEntity.NEUTRAL, null, v.id, 0);
+            if (guards < 4) War.spawn(level, g.blockPosition(), SoldierEntity.NEUTRAL, null, v.id, 0, 0);
             g.discard();
         }
     }
 
     private static void coup(MinecraftServer server, ServerLevel level, Village v) {
         ServerPlayer p = server.getPlayerList().getPlayer(v.attacker);
-        if (p == null || p.serverLevel() != level || v.center.distSqr(p.blockPosition()) > 128 * 128) {
+        if (p == null || p.serverLevel() != level || War.flat(v.center, p.blockPosition()) > 128 * 128) {
             War.remove(level, v.defenders);
             v.attacker = null;
             War.say(p, "Переворот провалился: ты ушёл слишком далеко.");
@@ -102,47 +113,53 @@ public class Events {
     private static void startRaid(MinecraftServer server, VillageData data, Village target) {
         ServerPlayer p = server.getPlayerList().getPlayer(target.owner);
         if (p == null) return;
-        for (Village from : data.villages) {
-            if (from.owner != null || from.ally != null || from.attacker != null
-                    || !from.dimension.equals(target.dimension)
-                    || from.center.distSqr(target.center) > 2000 * 2000) continue;
-            target.raidFrom = from.id;
-            target.raidTime = 300;
-            target.raidSpawned = false;
-            War.say(p, "ТРЕВОГА! Деревня №" + from.id + " напала на твою деревню №" + target.id
-                    + " (" + target.center.toShortString() + "). Успей за 5 минут!");
-            return;
+        Village from = null;
+        for (Village x : data.villages) {
+            if (x.owner != null || x.ally != null || x.attacker != null || !x.dimension.equals(target.dimension)
+                    || War.flat(x.center, target.center) > (x.nation >= 0 ? 3000 * 3000 : 2000 * 2000)) continue;
+            if (from == null || x.nation >= 0 && from.nation < 0) from = x; // страны нападают первыми
         }
+        if (from == null) return;
+        target.raidFrom = from.id;
+        target.raidTime = 300;
+        target.raidSpawned = false;
+        String who = from.nation >= 0 ? Nations.NAMES[from.nation] : "Деревня №" + from.id;
+        War.say(p, "ТРЕВОГА! " + who + " атакует деревню №" + target.id
+                + " (" + target.center.toShortString() + "). Успей за 5 минут!");
     }
 
     private static void raid(MinecraftServer server, ServerLevel level, Village v) {
         ServerPlayer p = server.getPlayerList().getPlayer(v.owner);
         if (p == null) return; // пока тебя нет, время стоит
-        if (!v.raidSpawned && p.serverLevel() == level && v.center.distSqr(p.blockPosition()) < 96 * 96) {
-            for (int i = 0; i < 6; i++) {
-                SoldierEntity s = War.spawn(level, v.center.offset(14, 0, 0), SoldierEntity.RAIDER, v.owner, v.id, 0);
+        if (!v.raidSpawned && p.serverLevel() == level && War.flat(v.center, p.blockPosition()) < 96 * 96) {
+            Village from = VillageData.get(server).byId(v.raidFrom);
+            boolean nation = from != null && from.nation >= 0;
+            for (int i = 0; i < (nation ? 10 : 6); i++) {
+                SoldierEntity s = War.spawn(level, v.center.offset(14, 0, 0), SoldierEntity.RAIDER, v.owner, v.id, 0,
+                        nation && i < 4 ? i + 1 : 0);
                 if (s != null) v.raiders.add(s.getUUID());
             }
             for (Village a : VillageData.get(server).villages)
                 if (v.owner.equals(a.ally)) {
-                    for (int i = 0; i < 2; i++) War.spawn(level, v.center, SoldierEntity.ALLY, v.owner, a.id, 0);
+                    for (int i = 0; i < 2; i++) War.spawn(level, v.center, SoldierEntity.ALLY, v.owner, a.id, 0, 0);
                     War.say(p, "Союзная деревня №" + a.id + " прислала подмогу.");
                 }
             v.raidSpawned = !v.raiders.isEmpty();
         }
         if (--v.raidTime <= 0) {
-            if (v.garrison >= 8) {
-                v.garrison -= 3;
-                War.say(p, "Гарнизон деревни №" + v.id + " отбил нападение. Погибло 3 бойца.");
-                War.remove(level, v.raiders);
-                War.dismissAllies(level, v);
-                v.raidTime = 0;
-                return;
+            int power = v.garrison() + ((v.buildings & 2) != 0 ? 4 : 0) + ((v.buildings & 4) != 0 ? 6 : 0);
+            if (power >= 8) {
+                for (int lost = 0, k = 0; k < 5; k++)
+                    while (v.guard[k] > 0 && lost < 3) { v.guard[k]--; lost++; }
+                War.say(p, "Оборона деревни №" + v.id + " отбила нападение.");
+            } else {
+                War.say(p, "Деревня №" + v.id + " потеряна!");
+                Village from = VillageData.get(server).byId(v.raidFrom);
+                v.nation = from == null ? -1 : from.nation;
+                v.owner = null;
             }
-            War.say(p, "Деревня №" + v.id + " потеряна!");
             War.remove(level, v.raiders);
             War.dismissAllies(level, v);
-            v.owner = null;
             v.raidTime = 0;
         }
     }
@@ -200,8 +217,8 @@ public class Events {
         if (e.getEntity() instanceof SoldierEntity s && s.side() == SoldierEntity.MINE && s.boss != null) {
             PlayerInfo info = data.player(s.boss);
             Village home = data.byId(s.village);
-            if (s.village == 0 && s.gen == info.gen && info.army > 0) info.army--;
-            if (home != null && home.garrison > 0) home.garrison--;
+            if (s.village == 0 && s.gen == info.gen && info.squad[s.kind] > 0) info.squad[s.kind]--;
+            if (home != null && s.gen != -1 && home.guard[s.kind] > 0) home.guard[s.kind]--;
         }
         UUID id = e.getEntity().getUUID();
         for (Village v : data.villages) {

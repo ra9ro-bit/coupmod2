@@ -99,13 +99,14 @@ public class MapScreen extends Screen {
     }
 
     /** Выпуклая оболочка вокруг всех твоих деревень: всё между ними - твоё. */
-    private List<int[]> border() {
+    private List<int[]> border(int nation) {
         List<int[]> pts = new ArrayList<>();
         ListTag list = data.getList("list", 10);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag v = list.getCompound(i);
             int rel = v.getInt("rel");
-            if (rel != 1 && rel != 3) continue;
+            boolean ours = rel == 1 || rel == 3;
+            if (nation < 0 ? !ours : rel != 4 || v.getInt("nation") != nation) continue;
             for (int dx = -64; dx <= 64; dx += 128)
                 for (int dz = -64; dz <= 64; dz += 128)
                     pts.add(new int[]{v.getInt("x") + dx, v.getInt("z") + dz});
@@ -126,11 +127,16 @@ public class MapScreen extends Screen {
         return hull;
     }
 
+    private static final int[] ENEMY = {0xDD2222, 0xE0A020, 0x8833AA};
+
     private void territory(GuiGraphics g) {
-        List<int[]> hull = border();
-        if (hull.isEmpty()) return;
         int[] colors = data.getIntArray("colors");
-        int rgb = colors.length == 3 ? COLORS[colors[2]] : 0x33CC33;
+        fill(g, border(-1), colors.length == 3 ? COLORS[colors[2]] : 0x33CC33);
+        for (int n = 0; n < ENEMY.length; n++) fill(g, border(n), ENEMY[n]);
+    }
+
+    private void fill(GuiGraphics g, List<int[]> hull, int rgb) {
+        if (hull.isEmpty()) return;
         int minZ = hull.stream().mapToInt(p -> p[1]).min().getAsInt();
         int maxZ = hull.stream().mapToInt(p -> p[1]).max().getAsInt();
         int step = Math.max(2, (maxZ - minZ) / 600), line = Math.max(2, (int) (2 / zoom));
@@ -159,11 +165,21 @@ public class MapScreen extends Screen {
         int mine = 0;
         for (int i = 0; i < list.size(); i++) {
             CompoundTag v = list.getCompound(i);
-            int rel = v.getInt("rel"), x = sx(v.getInt("x")), y = sy(v.getInt("z"));
+            int rel = v.getInt("rel"), nation = Math.max(0, Math.min(2, v.getInt("nation"))), x = sx(v.getInt("x")), y = sy(v.getInt("z"));
             if (rel == 1 || rel == 3) { sumX += v.getInt("x"); sumZ += v.getInt("z"); mine++; }
             g.fill(x - 4, y - 4, x + 4, y + 4, 0xFF000000);
-            g.fill(x - 3, y - 3, x + 3, y + 3, 0xFF000000 | color[rel]);
-            g.drawCenteredString(font, "Деревня " + v.getInt("id"), x, y + 6, color[rel]);
+            g.fill(x - 3, y - 3, x + 3, y + 3, 0xFF000000 | (rel == 4 ? ENEMY[nation] : color[rel]));
+            g.drawCenteredString(font, "Деревня " + v.getInt("id"), x, y + 6, rel == 4 ? ENEMY[nation] : color[rel]);
+        }
+        for (int n = 0; n < ENEMY.length; n++) {
+            double ax = 0, az = 0;
+            int count = 0;
+            for (int i = 0; i < list.size(); i++) {
+                CompoundTag v = list.getCompound(i);
+                if (v.getInt("rel") == 4 && v.getInt("nation") == n) { ax += v.getInt("x"); az += v.getInt("z"); count++; }
+            }
+            if (count > 0)
+                g.drawCenteredString(font, com.example.coupmod.Nations.NAMES[n], sx(ax / count), sy(az / count) - 16, ENEMY[n]);
         }
         if (mine > 0) {
             g.pose().pushPose();

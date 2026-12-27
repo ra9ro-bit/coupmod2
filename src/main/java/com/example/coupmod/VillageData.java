@@ -11,6 +11,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 
 public class VillageData extends SavedData {
     public final List<Village> villages = new ArrayList<>();
+    public boolean nationsDone;
     private final Map<UUID, PlayerInfo> players = new HashMap<>();
 
     public static VillageData get(MinecraftServer server) {
@@ -23,6 +24,7 @@ public class VillageData extends SavedData {
     private static VillageData load(CompoundTag tag) {
         VillageData d = new VillageData();
         for (Tag t : tag.getList("villages", Tag.TAG_COMPOUND)) d.villages.add(Village.load((CompoundTag) t));
+        d.nationsDone = tag.getBoolean("nations");
         CompoundTag p = tag.getCompound("players");
         for (String k : p.getAllKeys()) d.players.put(UUID.fromString(k), PlayerInfo.load(p.getCompound(k)));
         return d;
@@ -33,6 +35,7 @@ public class VillageData extends SavedData {
         ListTag list = new ListTag();
         for (Village v : villages) list.add(v.save());
         tag.put("villages", list);
+        tag.putBoolean("nations", nationsDone);
         CompoundTag p = new CompoundTag();
         players.forEach((id, info) -> p.put(id.toString(), info.save()));
         tag.put("players", p);
@@ -41,7 +44,7 @@ public class VillageData extends SavedData {
 
     public Village near(String dim, BlockPos pos) {
         for (Village v : villages)
-            if (v.dimension.equals(dim) && v.center.distSqr(pos) < 96 * 96) return v;
+            if (v.dimension.equals(dim) && War.flat(v.center, pos) < 96 * 96) return v;
         return null;
     }
 

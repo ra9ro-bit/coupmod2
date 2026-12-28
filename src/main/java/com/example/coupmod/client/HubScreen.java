@@ -64,6 +64,12 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
     @Override
     protected void containerTick() {
         super.containerTick();
+        if (tab == 7) {
+            CompoundTag copy = d();
+            minecraft.player.closeContainer();
+            minecraft.setScreen(new StartScreen(copy));
+            return;
+        }
         if (tab == 3) {
             CompoundTag copy = d();
             minecraft.player.closeContainer();
@@ -94,8 +100,9 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
                 act("Взять", 228, 60 + i * 18, 40, "take", i);
                 act("Вложить", 270, 60 + i * 18, 46, "put", i);
             }
-            act("Улучшить деревню", 4, 176, 120, "upgrade", 0);
-            act("Сменить идеологию", 128, 176, 120, "ideology", 0);
+            act("Улучшить", 4, 176, 110, "upgrade", 0);
+            act("Сделать столицей", 242, 176, 104, "capital", 0);
+            act("Сменить идеологию", 118, 176, 120, "ideology", 0);
         }
         if (tab == 1) {
             if (own)
@@ -128,6 +135,7 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         }
         if (tab == 4) {
             act("Узор", 180, 50, 100, "pattern", 0);
+            if (!d().getBoolean("chosen")) button("Выбор страны", 180, 140, 100, () -> tab = 7);
             for (int i = 0; i < 3; i++) act("Цвет " + (i + 1), 180, 70 + i * 20, 100, "color", i);
             act("Обновить флаги в деревнях", 80, 180, 160, "flags", 0);
         }
@@ -151,7 +159,7 @@ public class HubScreen extends AbstractContainerScreen<HubMenu> {
         boolean own = d().getBoolean("own");
         if (tab <= 1 || tab >= 5) {
             String head = !d().contains("id") ? "Деревни ещё не найдены"
-                    : "Деревня №" + d().getInt("id") + (own ? "  ур. " + num(0) : "  (не твоя)");
+                    : d().getString("title") + " №" + d().getInt("id") + (own ? "  ур. " + num(0) : "  (не твоя)");
             g.drawCenteredString(font, head, imageWidth / 2, 28, 0xFFD700);
         }
         if (tab == 0 && own) {

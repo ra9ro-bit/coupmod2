@@ -287,7 +287,7 @@ public class War {
                 if (v.level >= 5) say(p, "Максимальный уровень.");
                 else if (v.stock[5] < em || v.stock[1] < mat || v.stock[2] < mat)
                     say(p, "Нужно: изумруды " + em + ", брёвна " + mat + ", камень " + mat);
-                else { v.stock[5] -= em; v.stock[1] -= mat; v.stock[2] -= mat; v.level++; }
+                else { v.stock[5] -= em; v.stock[1] -= mat; v.stock[2] -= mat; v.level++; v.pending += v.level >= 4 ? 5 : 3; say(p, "Теперь это " + Settlements.title(v.level, false) + "! Строятся новые дома."); }
             }
             case "hire" -> { // arg = класс * 100 + число
                 int k = arg / 100, count = Math.min(10, arg % 100);
@@ -314,6 +314,10 @@ public class War {
                 info.squad[k] -= n;
                 v.guard[k] += n;
                 muster(p);
+            }
+            case "capital" -> {
+                if (v.level < 3) say(p, "Столицей может стать поселение 3 уровня и выше.");
+                else { info.capital = v.id; say(p, "Новая столица: №" + v.id); }
             }
             case "build" -> Builder.build(p, v, arg);
             case "buy" -> {

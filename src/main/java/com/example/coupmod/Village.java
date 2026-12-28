@@ -19,6 +19,7 @@ public class Village {
     public int[] guard = new int[5];
     public int buildings, nation = -1, flagFor = -2; // buildings: 1 казарма, 2 вышка, 4 стены
     public boolean settled = true;
+    public int pending, plot;
 
     public int garrison() { return java.util.Arrays.stream(guard).sum(); }
     public int[] jobs = new int[3];
@@ -52,6 +53,8 @@ public class Village {
         t.putIntArray("stock", stock);
         t.put("defenders", ids(defenders));
         t.put("raiders", ids(raiders));
+        t.putInt("pending", pending);
+        t.putInt("plot", plot);
         return t;
     }
 
@@ -77,6 +80,8 @@ public class Village {
         v.stock = t.getIntArray("stock");
         for (Tag x : t.getList("defenders", Tag.TAG_INT_ARRAY)) v.defenders.add(NbtUtils.loadUUID(x));
         for (Tag x : t.getList("raiders", Tag.TAG_INT_ARRAY)) v.raiders.add(NbtUtils.loadUUID(x));
+        v.pending = t.getInt("pending");
+        v.plot = t.getInt("plot");
         return v;
     }
 

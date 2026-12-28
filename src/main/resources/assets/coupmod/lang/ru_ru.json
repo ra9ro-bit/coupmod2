@@ -15,5 +15,6 @@
  "item.coupmod.military_vest": "Бронежилет",
  "item.coupmod.military_pants": "Военные штаны",
  "item.coupmod.military_boots": "Берцы",
- "key.coupmod.map": "Карта мира"
+ "key.coupmod.map": "Карта мира",
+ "item.coupmod.border_post": "Пограничный столб"
 }

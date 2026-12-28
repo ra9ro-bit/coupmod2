@@ -131,8 +131,45 @@ public class MapScreen extends Screen {
 
     private void territory(GuiGraphics g) {
         int[] colors = data.getIntArray("colors");
-        fill(g, border(-1), colors.length == 3 ? COLORS[colors[2]] : 0x33CC33);
+        int rgb = colors.length == 3 ? COLORS[colors[2]] : 0x33CC33;
+        ListTag areas = data.getList("areas", 10);
+        for (int i = 0; i < areas.size(); i++) area(g, areas.getCompound(i), rgb, true);
+        area(g, data.getCompound("draft"), rgb, false);
         for (int n = 0; n < ENEMY.length; n++) fill(g, border(n), ENEMY[n]);
+    }
+
+    private void line(GuiGraphics g, double x1, double z1, double x2, double z2, int rgb) {
+        int size = Math.max(2, (int) Math.ceil(2 / zoom));
+        double length = Math.hypot(x2 - x1, z2 - z1);
+        for (double d = 0; d <= length; d += size) {
+            int x = (int) (x1 + (x2 - x1) * d / Math.max(1, length)), z = (int) (z1 + (z2 - z1) * d / Math.max(1, length));
+            g.fill(x, z, x + size, z + size, 0xFF000000 | rgb);
+        }
+    }
+
+    /** Участок любой формы, в том числе вогнутый. */
+    private void area(GuiGraphics g, CompoundTag a, int rgb, boolean closed) {
+        int[] xs = a.getIntArray("x"), zs = a.getIntArray("z");
+        int n = xs.length;
+        if (n == 0) return;
+        if (closed && n >= 3) {
+            int minZ = Arrays.stream(zs).min().getAsInt(), maxZ = Arrays.stream(zs).max().getAsInt();
+            int step = Math.max(2, (maxZ - minZ) / 600);
+            for (int z = minZ; z < maxZ; z += step) {
+                double mid = z + step / 2.0;
+                List<Double> cuts = new ArrayList<>();
+                for (int i = 0, j = n - 1; i < n; j = i++)
+                    if ((zs[i] > mid) != (zs[j] > mid))
+                        cuts.add(xs[i] + (mid - zs[i]) * (xs[j] - xs[i]) / (zs[j] - zs[i]));
+                Collections.sort(cuts);
+                for (int i = 0; i + 1 < cuts.size(); i += 2)
+                    g.fill(cuts.get(i).intValue(), z, cuts.get(i + 1).intValue(), Math.min(maxZ, z + step), 0x55000000 | rgb);
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            if (closed || i + 1 < n) line(g, xs[i], zs[i], xs[(i + 1) % n], zs[(i + 1) % n], rgb);
+            g.fill(xs[i] - 3, zs[i] - 3, xs[i] + 3, zs[i] + 3, 0xFFFFFFFF);
+        }
     }
 
     private void fill(GuiGraphics g, List<int[]> hull, int rgb) {
@@ -169,7 +206,7 @@ public class MapScreen extends Screen {
             if (rel == 1 || rel == 3) { sumX += v.getInt("x"); sumZ += v.getInt("z"); mine++; }
             g.fill(x - 4, y - 4, x + 4, y + 4, 0xFF000000);
             g.fill(x - 3, y - 3, x + 3, y + 3, 0xFF000000 | (rel == 4 ? ENEMY[nation] : color[rel]));
-            g.drawCenteredString(font, "Деревня " + v.getInt("id"), x, y + 6, rel == 4 ? ENEMY[nation] : color[rel]);
+            g.drawCenteredString(font, com.example.coupmod.Settlements.title(v.getInt("level"), v.getBoolean("capital")) + " " + v.getInt("id"), x, y + 6, rel == 4 ? ENEMY[nation] : color[rel]);
         }
         for (int n = 0; n < ENEMY.length; n++) {
             double ax = 0, az = 0;

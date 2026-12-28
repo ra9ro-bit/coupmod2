@@ -45,6 +45,7 @@ public class CoupMod {
     public static final RegistryObject<Item> ROCKET = item("rocket_launcher", () -> new GunItem(0, 60, 1, 0.0, 80, true));
     public static final RegistryObject<Item> KNIFE = item("knife",
             () -> new SwordItem(Tiers.IRON, 3, -1.6f, new Item.Properties()));
+    public static final RegistryObject<Item> BORDER_POST = item("border_post", BorderPostItem::new);
     public static final RegistryObject<Item> MEDKIT = item("medkit", MedkitItem::new);
     public static final RegistryObject<Item> HELMET = armor("military_helmet", ArmorItem.Type.HELMET);
     public static final RegistryObject<Item> VEST = armor("military_vest", ArmorItem.Type.CHESTPLATE);

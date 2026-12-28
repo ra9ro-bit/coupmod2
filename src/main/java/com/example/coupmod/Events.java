@@ -18,9 +18,17 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid = CoupMod.MODID)
 public class Events {
     private static int ticks;
+    private static final java.util.Set<UUID> asked = new java.util.HashSet<>();
 
     @SubscribeEvent
     public static void commands(RegisterCommandsEvent e) {
+        e.getDispatcher().register(Commands.literal("coupstart")
+                .then(Commands.argument("choice", IntegerArgumentType.integer(0, 3))
+                .then(Commands.argument("name", StringArgumentType.greedyString()).executes(c -> {
+                    Settlements.start(c.getSource().getPlayerOrException(), IntegerArgumentType.getInteger(c, "choice"),
+                            StringArgumentType.getString(c, "name"));
+                    return 1;
+                }))));
         e.getDispatcher().register(Commands.literal("coupname")
                 .then(Commands.argument("name", StringArgumentType.greedyString()).executes(c -> {
                     ServerPlayer p = c.getSource().getPlayerOrException();
@@ -32,7 +40,7 @@ public class Events {
                     return 1;
                 })));
         e.getDispatcher().register(Commands.literal("coup")
-                .then(Commands.argument("tab", IntegerArgumentType.integer(0, 6))
+                .then(Commands.argument("tab", IntegerArgumentType.integer(0, 7))
                 .then(Commands.argument("id", IntegerArgumentType.integer(0))
                 .then(Commands.argument("act", StringArgumentType.word())
                 .then(Commands.argument("arg", IntegerArgumentType.integer())
@@ -51,6 +59,12 @@ public class Events {
         MinecraftServer server = e.getServer();
         VillageData data = VillageData.get(server);
 
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            PlayerInfo info = data.player(p.getUUID());
+            Borders.show(p, info);
+            if (ticks % 100 == 0 && data.nationsDone && !info.chosen && p.containerMenu == p.inventoryMenu
+                    && asked.add(p.getUUID())) HubMenu.open(p, 7, 0);
+        }
         if (ticks % 200 == 0 && !data.nationsDone) Nations.start(server, data);
         if (ticks % 6000 == 0) Nations.grow(server, data);
 
@@ -71,6 +85,7 @@ public class Events {
                 v.settled = true;
             }
             if (v.owner == null) java.util.Arrays.fill(v.guard, 0);
+            if (v.pending > 0 && v.settled && v.owner != null && level.hasChunkAt(v.center)) Settlements.grow(level, v);
             if (ticks % 100 == 0) {
                 if (v.settled) War.updateFlag(server, level, v);
                 ServerPlayer p = v.owner == null ? null : server.getPlayerList().getPlayer(v.owner);
@@ -192,6 +207,8 @@ public class Events {
         if (ideo == 2) money /= 4;
         if (ideo == 5) money *= 2;
         if (ideo == 6) money /= 2;
+        PlayerInfo info = VillageData.get(server).player(v.owner);
+        if (info.capital == v.id) money = money * 3 / 2;
         made[5] = money;
         for (int i = 0; i < 6; i++) v.stock[i] = Math.min(100000, v.stock[i] + made[i]);
 
@@ -201,6 +218,7 @@ public class Events {
         if (ideo == 3) change += 2;
         if (ideo == 6) change += 3;
         if (ideo == 4 || ideo == 5 || ideo == 7 || ideo == 8) change -= 1;
+        if (Borders.owns(info, v.center.getX(), v.center.getZ())) change += 1;
         v.loyalty = Math.max(0, Math.min(100, v.loyalty + change));
         if (v.loyalty == 0) {
             War.say(p, "Восстание! Деревня №" + v.id + " свергла тебя.");
